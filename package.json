@@ -1,0 +1,24 @@
+{
+  "name": "js-minipack",
+  "version": "1.0.0",
+  "description": "Minimal JavaScript module bundler with BFS dependency graph and IIFE runtime packager",
+  "type": "module",
+  "main": "src/bundler.js",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  },
+  "keywords": [
+    "bundler",
+    "minipack",
+    "esm",
+    "dependency-graph"
+  ],
+  "author": "Valentinus Marvel",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "bin": {
+    "js-minipack": "src/cli.js"
+  }
+}
