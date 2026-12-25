@@ -19,6 +19,10 @@ function main() {
   const filteredArgs = args.filter((arg) => arg !== "--stats");
   const entryPath = filteredArgs[0];
   const outputPath = filteredArgs[1] || null;
+  if (!entryPath) {
+    console.error("[ERROR] Missing required <entry-file> argument.");
+    process.exit(1);
+  }
 
   try {
     const result = bundleEntry(entryPath, { stats: showStats });

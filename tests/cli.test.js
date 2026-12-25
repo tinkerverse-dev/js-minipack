@@ -26,3 +26,52 @@ test("CLI --stats writes bundle file and reports module count", () => {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test("export function, export default function/class, multiple export *, and comment-like strings execute cleanly", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "minipack-hardening-"));
+  try {
+    fs.writeFileSync(
+      path.join(tmp, "math.js"),
+      "export function add(a, b) { return a + b; }\nexport class Box { constructor(v) { this.v = v; } }\n"
+    );
+    fs.writeFileSync(
+      path.join(tmp, "greet.js"),
+      "export default function greet(who) { return '/* hi */ // ' + who; }\n"
+    );
+    fs.writeFileSync(
+      path.join(tmp, "extra.js"),
+      "export const factor = 3;\n"
+    );
+    fs.writeFileSync(
+      path.join(tmp, "barrel.js"),
+      "export * from './math.js';\nexport * from './extra.js';\n"
+    );
+    const entry = path.join(tmp, "entry.js");
+    const out = path.join(tmp, "bundle.js");
+    fs.writeFileSync(
+      entry,
+      "import greet from './greet.js';\nimport { add, Box, factor } from './barrel.js';\nconsole.log(greet('world') + ':' + (add(2, new Box(5).v) * factor));\n"
+    );
+
+    execFileSync(process.execPath, ["src/cli.js", entry, out], {
+      cwd: path.resolve("."),
+      encoding: "utf-8",
+    });
+    const execOut = execFileSync(process.execPath, [out], { encoding: "utf-8" });
+    assert.equal(execOut.trim(), "/* hi */ // world:21");
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("CLI rejects missing entry file when only --stats is given", () => {
+  assert.throws(
+    () =>
+      execFileSync(process.execPath, ["src/cli.js", "--stats"], {
+        cwd: path.resolve("."),
+        encoding: "utf-8",
+        stdio: ["ignore", "pipe", "pipe"],
+      }),
+    (err) => err.status === 1 && /Missing required/.test(err.stderr)
+  );
+});

@@ -5,34 +5,75 @@
  */
 
 export function stripComments(code) {
-  // Strip block comments /* ... */ and line comments // ...
-  // without stripping inside URLs or protocol strings
-  return code
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .replace(/(^|[^:])\/\/.*/g, "$1");
+  let out = "";
+  let i = 0;
+  const n = code.length;
+  let quote = null;
+
+  while (i < n) {
+    const ch = code[i];
+    const next = i + 1 < n ? code[i + 1] : "";
+
+    if (quote) {
+      out += ch;
+      if (ch === "\\" && i + 1 < n) {
+        out += code[i + 1];
+        i += 2;
+        continue;
+      }
+      if (ch === quote) {
+        quote = null;
+      }
+      i += 1;
+      continue;
+    }
+
+    if (ch === "'" || ch === '"' || ch === "`") {
+      quote = ch;
+      out += ch;
+      i += 1;
+      continue;
+    }
+
+    if (ch === "/" && next === "*") {
+      i += 2;
+      while (i < n && !(code[i] === "*" && i + 1 < n && code[i + 1] === "/")) {
+        i += 1;
+      }
+      i = i < n ? i + 2 : n;
+      continue;
+    }
+
+    if (ch === "/" && next === "/") {
+      i += 2;
+      while (i < n && code[i] !== "\n" && code[i] !== "\r") {
+        i += 1;
+      }
+      continue;
+    }
+
+    out += ch;
+    i += 1;
+  }
+
+  return out;
 }
 
 export function extractDependencies(code) {
   const dependencies = new Set();
   const cleanCode = stripComments(code);
 
-  // Match import declarations:
-  // import ... from 'specifier'
-  // import 'specifier'
   const importRegex = /(?:^|[;\s])import\s+(?:(?:(?:\*\s+as\s+[\w$]+|[\w$]+|(?:\{[^}]*\}))\s*,?\s*)*(?:from\s+)?)(?:['"])([^'"]+)(?:['"])/gm;
   let match;
   while ((match = importRegex.exec(cleanCode)) !== null) {
     dependencies.add(match[1]);
   }
 
-  // Match re-export declarations:
-  // export ... from 'specifier'
   const reExportRegex = /(?:^|[;\s])export\s+(?:(?:(?:\*\s+as\s+[\w$]+|\*|(?:\{[^}]*\}))\s*,?\s*)*(?:from\s+))(?:['"])([^'"]+)(?:['"])/gm;
   while ((match = reExportRegex.exec(cleanCode)) !== null) {
     dependencies.add(match[1]);
   }
 
-  // Match dynamic or CJS require calls: require('specifier')
   const requireRegex = /\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
   while ((match = requireRegex.exec(cleanCode)) !== null) {
     dependencies.add(match[1]);
@@ -43,25 +84,27 @@ export function extractDependencies(code) {
 
 export function transformCode(code) {
   let transformed = stripComments(code);
+  let reExportIdx = 0;
+  const trailingExports = [];
 
-  // 1. Transform: export { ... } from 'specifier'
-  // Case A: export * as name from 'specifier'
+  // 1. Transform: export ... from 'specifier'
   transformed = transformed.replace(
     /(?:^|[;\s])export\s+\*\s+as\s+([\w$]+)\s+from\s+['"]([^'"]+)['"]\s*;?/g,
     (m, name, spec) => `\nconst __mod_${name} = require('${spec}');\nmodule.exports.${name} = __mod_${name};\n`
   );
 
-  // Case B: export * from 'specifier'
   transformed = transformed.replace(
     /(?:^|[;\s])export\s+\*\s+from\s+['"]([^'"]+)['"]\s*;?/g,
-    (m, spec) => `\nconst __re_exp = require('${spec}');\nObject.assign(module.exports, __re_exp);\n`
+    (m, spec) => {
+      const varName = `__re_exp_${reExportIdx++}`;
+      return `\nconst ${varName} = require('${spec}');\nObject.assign(module.exports, ${varName});\n`;
+    }
   );
 
-  // Case C: export { a, b as c } from 'specifier'
   transformed = transformed.replace(
     /(?:^|[;\s])export\s+\{([^}]+)\}\s+from\s+['"]([^'"]+)['"]\s*;?/g,
     (m, named, spec) => {
-      const varName = `__re_mod_${Math.random().toString(36).substring(7)}`;
+      const varName = `__re_mod_${reExportIdx++}`;
       const assignments = named
         .split(",")
         .map((s) => s.trim())
@@ -77,7 +120,6 @@ export function transformCode(code) {
   );
 
   // 2. Transform: import declarations
-  // Case A: import defaultName, { a, b } from 'specifier'
   transformed = transformed.replace(
     /(?:^|[;\s])import\s+([\w$]+)\s*,\s*\{([^}]+)\}\s+from\s+['"]([^'"]+)['"]\s*;?/g,
     (m, defaultName, named, spec) => {
@@ -94,13 +136,11 @@ export function transformCode(code) {
     }
   );
 
-  // Case B: import * as name from 'specifier'
   transformed = transformed.replace(
     /(?:^|[;\s])import\s+\*\s+as\s+([\w$]+)\s+from\s+['"]([^'"]+)['"]\s*;?/g,
     (m, name, spec) => `\nconst ${name} = require('${spec}');\n`
   );
 
-  // Case C: import { a, b as c } from 'specifier'
   transformed = transformed.replace(
     /(?:^|[;\s])import\s+\{([^}]+)\}\s+from\s+['"]([^'"]+)['"]\s*;?/g,
     (m, named, spec) => {
@@ -117,7 +157,6 @@ export function transformCode(code) {
     }
   );
 
-  // Case D: import defaultName from 'specifier'
   transformed = transformed.replace(
     /(?:^|[;\s])import\s+([\w$]+)\s+from\s+['"]([^'"]+)['"]\s*;?/g,
     (m, defaultName, spec) => {
@@ -125,26 +164,31 @@ export function transformCode(code) {
     }
   );
 
-  // Case E: import 'specifier' (side-effect import)
   transformed = transformed.replace(
     /(?:^|[;\s])import\s+['"]([^'"]+)['"]\s*;?/g,
     (m, spec) => `\nrequire('${spec}');\n`
   );
 
-  // 3. Transform: export default <expression>
+  // 3. Transform: export default <declaration or expression>
   transformed = transformed.replace(
     /(?:^|[;\s])export\s+default\s+function\s+([\w$]+)\s*\(/g,
-    (m, name) => `\nfunction ${name}(`
+    (m, name) => {
+      trailingExports.push(`module.exports.default = ${name};`);
+      return `\nfunction ${name}(`;
+    }
   );
 
   transformed = transformed.replace(
     /(?:^|[;\s])export\s+default\s+function\s*\(/g,
-    (m) => `\nmodule.exports.default = function(`
+    () => `\nmodule.exports.default = function(`
   );
 
   transformed = transformed.replace(
     /(?:^|[;\s])export\s+default\s+class\s+([\w$]+)/g,
-    (m, name) => `\nclass ${name}`
+    (m, name) => {
+      trailingExports.push(`module.exports.default = ${name};`);
+      return `\nclass ${name}`;
+    }
   );
 
   transformed = transformed.replace(
@@ -167,13 +211,19 @@ export function transformCode(code) {
   // 5. Transform: export function foo(...) { ... }
   transformed = transformed.replace(
     /(?:^|[;\s])export\s+function\s+([\w$]+)\s*\(/g,
-    (m, name) => `\nfunction ${name}(`
+    (m, name) => {
+      trailingExports.push(`module.exports.${name} = ${name};`);
+      return `\nfunction ${name}(`;
+    }
   );
 
   // 6. Transform: export class Foo { ... }
   transformed = transformed.replace(
     /(?:^|[;\s])export\s+class\s+([\w$]+)\s*\{/g,
-    (m, name) => `\nclass ${name} {`
+    (m, name) => {
+      trailingExports.push(`module.exports.${name} = ${name};`);
+      return `\nclass ${name} {`;
+    }
   );
 
   // 7. Transform: export { a, b as c }
@@ -193,6 +243,10 @@ export function transformCode(code) {
       return `\n${assignments}\n`;
     }
   );
+
+  if (trailingExports.length > 0) {
+    transformed += "\n" + trailingExports.join("\n") + "\n";
+  }
 
   return transformed;
 }
