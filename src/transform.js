@@ -37,10 +37,15 @@ export function stripComments(code) {
 
     if (ch === "/" && next === "*") {
       i += 2;
+      let hasNewline = false;
       while (i < n && !(code[i] === "*" && i + 1 < n && code[i + 1] === "/")) {
+        if (code[i] === "\n" || code[i] === "\r") {
+          hasNewline = true;
+        }
         i += 1;
       }
       i = i < n ? i + 2 : n;
+      out += hasNewline ? "\n" : " ";
       continue;
     }
 
@@ -171,20 +176,20 @@ export function transformCode(code) {
 
   // 3. Transform: export default <declaration or expression>
   transformed = transformed.replace(
-    /(?:^|[;\s])export\s+default\s+function\s+([\w$]+)\s*\(/g,
-    (m, name) => {
+    /(?:^|[;\s])export\s+default\s+(async\s+)?function\s+([\w$]+)\s*\(/g,
+    (m, asyncKw, name) => {
       trailingExports.push(`module.exports.default = ${name};`);
-      return `\nfunction ${name}(`;
+      return `\n${asyncKw ? "async " : ""}function ${name}(`;
     }
   );
 
   transformed = transformed.replace(
-    /(?:^|[;\s])export\s+default\s+function\s*\(/g,
-    () => `\nmodule.exports.default = function(`
+    /(?:^|[;\s])export\s+default\s+(async\s+)?function\s*\(/g,
+    (m, asyncKw) => `\nmodule.exports.default = ${asyncKw ? "async " : ""}function(`
   );
 
   transformed = transformed.replace(
-    /(?:^|[;\s])export\s+default\s+class\s+([\w$]+)/g,
+    /(?:^|[;\s])export\s+default\s+class\s+([\w$]+)\b/g,
     (m, name) => {
       trailingExports.push(`module.exports.default = ${name};`);
       return `\nclass ${name}`;
@@ -195,7 +200,7 @@ export function transformCode(code) {
     /(?:^|[;\s])export\s+default\s+([\s\S]+?)(?:;?\s*(?:\r?\n|$))/g,
     (m, expr) => {
       const trimmed = expr.trim();
-      if (trimmed.startsWith("function") || trimmed.startsWith("class")) {
+      if (trimmed.startsWith("function") || trimmed.startsWith("async function") || trimmed.startsWith("class")) {
         return m;
       }
       return `\nmodule.exports.default = ${trimmed};\n`;
@@ -208,21 +213,21 @@ export function transformCode(code) {
     (m, decl, name) => `\n${decl} ${name} = module.exports.${name} =`
   );
 
-  // 5. Transform: export function foo(...) { ... }
+  // 5. Transform: export [async] function foo(...) { ... }
   transformed = transformed.replace(
-    /(?:^|[;\s])export\s+function\s+([\w$]+)\s*\(/g,
-    (m, name) => {
+    /(?:^|[;\s])export\s+(async\s+)?function\s+([\w$]+)\s*\(/g,
+    (m, asyncKw, name) => {
       trailingExports.push(`module.exports.${name} = ${name};`);
-      return `\nfunction ${name}(`;
+      return `\n${asyncKw ? "async " : ""}function ${name}(`;
     }
   );
 
-  // 6. Transform: export class Foo { ... }
+  // 6. Transform: export class Foo [extends Bar] { ... }
   transformed = transformed.replace(
-    /(?:^|[;\s])export\s+class\s+([\w$]+)\s*\{/g,
+    /(?:^|[;\s])export\s+class\s+([\w$]+)\b/g,
     (m, name) => {
       trailingExports.push(`module.exports.${name} = ${name};`);
-      return `\nclass ${name} {`;
+      return `\nclass ${name}`;
     }
   );
 

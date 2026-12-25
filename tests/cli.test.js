@@ -75,3 +75,27 @@ test("CLI rejects missing entry file when only --stats is given", () => {
     (err) => err.status === 1 && /Missing required/.test(err.stderr)
   );
 });
+
+test("export class extends, export async function, and block comment token boundaries execute cleanly", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "minipack-extends-"));
+  try {
+    fs.writeFileSync(
+      path.join(tmp, "models.js"),
+      "class Base { base() { return/*sep*/10; } }\nexport class Sub extends Base { val() { return this.base() + 5; } }\nexport async function compute() { return new Sub().val(); }\n"
+    );
+    const entry = path.join(tmp, "entry.js");
+    const out = path.join(tmp, "bundle.js");
+    fs.writeFileSync(
+      entry,
+      "import { compute } from './models.js';\ncompute().then((v) => console.log(v));\n"
+    );
+    execFileSync(process.execPath, ["src/cli.js", entry, out], {
+      cwd: path.resolve("."),
+      encoding: "utf-8",
+    });
+    const execOut = execFileSync(process.execPath, [out], { encoding: "utf-8" });
+    assert.equal(execOut.trim(), "15");
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
