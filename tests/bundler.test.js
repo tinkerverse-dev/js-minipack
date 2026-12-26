@@ -434,3 +434,21 @@ test("cli bundles entry file to output destination correctly", async () => {
 });
 
 
+
+test("extractDependencies resists ReDoS inputs and handles compound imports", () => {
+  const t0 = Date.now();
+  assert.deepEqual(extractDependencies("import " + "$".repeat(5000)), []);
+  assert.deepEqual(extractDependencies("import * as " + "$$* as ".repeat(500)), []);
+  assert.deepEqual(extractDependencies("export *" + " *".repeat(5000)), []);
+  const elapsedMs = Date.now() - t0;
+  assert.ok(elapsedMs < 200, `Expected linear-time scan, took ${elapsedMs}ms`);
+
+  const compound = [
+    "import def, { a, b as c } from './compound.js';",
+    "import d2, * as ns from './ns.js';",
+    "export * as re from './re.js';",
+    "export { x } from './x.js';",
+  ].join("\n");
+  const deps = extractDependencies(compound).sort();
+  assert.deepEqual(deps, ["./compound.js", "./ns.js", "./re.js", "./x.js"]);
+});

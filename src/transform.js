@@ -68,15 +68,24 @@ export function extractDependencies(code) {
   const dependencies = new Set();
   const cleanCode = stripComments(code);
 
-  const importRegex = /(?:^|[;\s])import\s+(?:(?:(?:\*\s+as\s+[\w$]+|[\w$]+|(?:\{[^}]*\}))\s*,?\s*)*(?:from\s+)?)(?:['"])([^'"]+)(?:['"])/gm;
+  const importPatterns = [
+    /(?:^|[;\s])import\s+['"]([^'"]+)['"]/g,
+    /(?:^|[;\s])import\s+\*\s+as\s+[\w$]+\s+from\s+['"]([^'"]+)['"]/g,
+    /(?:^|[;\s])import\s+\{[^}]*\}\s+from\s+['"]([^'"]+)['"]/g,
+    /(?:^|[;\s])import\s+[\w$]+\s+from\s+['"]([^'"]+)['"]/g,
+    /(?:^|[;\s])import\s+[\w$]+\s*,\s*\{[^}]*\}\s+from\s+['"]([^'"]+)['"]/g,
+    /(?:^|[;\s])import\s+[\w$]+\s*,\s*\*\s+as\s+[\w$]+\s+from\s+['"]([^'"]+)['"]/g,
+  ];
+  const reExportPatterns = [
+    /(?:^|[;\s])export\s+\*\s+from\s+['"]([^'"]+)['"]/g,
+    /(?:^|[;\s])export\s+\*\s+as\s+[\w$]+\s+from\s+['"]([^'"]+)['"]/g,
+    /(?:^|[;\s])export\s+\{[^}]*\}\s+from\s+['"]([^'"]+)['"]/g,
+  ];
   let match;
-  while ((match = importRegex.exec(cleanCode)) !== null) {
-    dependencies.add(match[1]);
-  }
-
-  const reExportRegex = /(?:^|[;\s])export\s+(?:(?:(?:\*\s+as\s+[\w$]+|\*|(?:\{[^}]*\}))\s*,?\s*)*(?:from\s+))(?:['"])([^'"]+)(?:['"])/gm;
-  while ((match = reExportRegex.exec(cleanCode)) !== null) {
-    dependencies.add(match[1]);
+  for (const pattern of [...importPatterns, ...reExportPatterns]) {
+    while ((match = pattern.exec(cleanCode)) !== null) {
+      dependencies.add(match[1]);
+    }
   }
 
   const requireRegex = /\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
