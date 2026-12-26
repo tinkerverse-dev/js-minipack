@@ -17,7 +17,7 @@ import { bundle, bundleEntry } from "../src/bundler.js";
 
 // Helper to create a temporary test fixture directory
 function createTempFixtureDir() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "byox-bundler-test-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "minipack-bundler-test-"));
   return {
     dir,
     writeFile: (relativePath, content) => {

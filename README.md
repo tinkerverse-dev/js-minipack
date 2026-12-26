@@ -1,5 +1,8 @@
 # js-minipack
 
+[![CI](https://github.com/tinkerverse-dev/js-minipack/actions/workflows/ci.yml/badge.svg)](https://github.com/tinkerverse-dev/js-minipack/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 A minimal JavaScript module bundler implemented in Node.js ES modules with zero third-party packages.
 
 Starting from an entry file, the bundler resolves local imports (exact path, `.js`, and `index.js`) breadth-first into a cycle-safe dependency graph, strips comments using a string-and-template-literal-aware scanner, rewrites static ES `import`/`export`/`export *` declarations into CommonJS module factories, and emits a self-executing IIFE bundle with optional manifest metrics and sanitized `//# sourceURL` annotations.
